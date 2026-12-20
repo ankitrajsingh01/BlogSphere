@@ -1,126 +1,134 @@
 # BlogSphere
 
-A full-stack blogging platform built with **React**, **Node.js**, **Express**, and **MongoDB**, featuring a rich-text editor, **Google Gemini AI** blog generation, **Google OAuth 2.0**, **Cloudinary** media & PDF attachment handling, and an interactive author dashboard.
+BlogSphere is a full-stack blogging platform built with **React**, **Node.js**, **Express**, and **MongoDB**, featuring a rich-text editor, **Google Gemini AI** blog generation, **Google OAuth 2.0**, **Cloudinary** media and PDF attachment uploads, and an interactive author dashboard.
 
----
+## Contents
 
-## Key Features
+- [Live demo](#live-demo)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
+- [Installation and setup](#installation-and-setup)
+- [Project structure](#project-structure)
+- [Environment variables](#environment-variables)
+- [Deployment](#deployment)
+- [Contributing](#contributing)
+- [License](#license)
 
-### 1. Authentication & Privacy
-- **Email/Password Auth:** Secure signup and login using `bcryptjs` password hashing and `jsonwebtoken` (JWT).
-- **Google OAuth 2.0:** One-click "Continue with Google" powered by `passport-google-oauth20`.
-- **HttpOnly Cookie Sessions:** JWTs are stored in `httpOnly` cookies (`secure: true` and `sameSite: 'none'` in production for cross-origin Vercel ↔ Render deployments).
-- **Profile & Password Management:** Update display name/avatar and set or change account passwords (including setting a password for Google-created accounts).
-- **Privacy & Draft Protection:** Public blog and comment endpoints expose only public author fields (`name`, `avatar`)—never user emails—and draft blogs are accessible only to their author.
+## Live demo
 
-### 2. Rich Blog Authoring & AI Assistant
-- **Tiptap Rich-Text Editor:** Format headings, alignment, lists, and styled content (`@tiptap/react`), rendered safely on the reader side with `DOMPurify`.
-- **AI Content Generation:** Authenticated authors can generate a structured ~250-word HTML blog draft from a topic and category using Google Gemini (`@google/genai`) with automatic fallback across configured models.
-- **Draft & Publish Workflow:** Save posts as `draft` to edit privately later or publish directly as `published`.
+- **Frontend (Vercel):** Replace with your live Vercel URL (e.g. `https://your-blogsphere-app.vercel.app/`)
+- **Backend API Health Check (Render):** https://blogsphere-backend-0izu.onrender.com/api/health
 
-### 3. Media & PDF Attachments (Cloudinary)
-- **Validated Uploads via Multer:**
-  - Cover image (`coverImage`, max 1 file, up to **5 MB**, JPG/JPEG/PNG/WEBP/GIF)
-  - Gallery images (`images`, up to 5 files, **5 MB** each)
-  - PDF attachments (`attachments`, up to 5 files, **10 MB** each)
-- **Safe Storage & Cleanup:** Files are uploaded to Cloudinary; if a database save fails, newly uploaded assets are rolled back automatically, and deleting or updating a blog cleans up replaced/removed Cloudinary files.
-- **Inline View & Download:** Dedicated streaming endpoint (`/api/blogs/:id/attachments/:index`) serves PDFs inline or as downloads using signed Cloudinary URLs.
+## Features
 
-### 4. Discovery, Engagement & Author Dashboard
-- **Explore & Search:** Filter published blogs by category, search by title/summary/category, and sort by latest or most popular (`views`).
-- **Reader Interactions:** Like/unlike posts, save/bookmark posts, post comments, and share articles.
-- **Author Dashboard:** View aggregated stats (total blogs, published count, draft count, total likes, total comments), manage your blogs (edit/delete), and review received comments, liked posts, and saved posts.
+- Create an account with email/password or sign in with **Google OAuth 2.0** (`passport-google-oauth20`) using secure `httpOnly` JWT cookie sessions.
+- Write and format articles with a **Tiptap** rich-text editor and render sanitized HTML safely using **DOMPurify**.
+- Generate structured blog drafts (~250 words) from a topic and category using **Google Gemini AI** (`@google/genai`).
+- Upload a cover image (up to 5 MB), up to 5 gallery images (5 MB each), and up to 5 PDF attachments (10 MB each) via **Multer** and **Cloudinary**, with automatic rollback and cleanup on updates or deletions.
+- View PDF attachments inline in the browser or download them via signed Cloudinary streaming URLs.
+- Save blogs as **Draft** (private to the author) or publish them as **Published** to the public feed.
+- Explore published blogs with category filters, keyword search (title, summary, category), and sorting by latest or popularity (`views`).
+- Engage with posts through likes, comments, saved/bookmarked posts, and share links.
+- Track writing statistics in the personal **Dashboard** (total blogs, published count, drafts, total likes, total comments, liked/saved posts, and received comments).
+- Update your profile details (name and avatar) and set or change your account password.
+- Protect user privacy on public endpoints by excluding author and commenter emails from public blog responses.
 
----
+## How it works
 
-## How It Works
+1. **Authentication & Sessions:**
+   - When a user signs up, logs in, or completes Google OAuth (`/api/auth/google/callback`), the Express backend signs a 7-day JWT and sets it in an `httpOnly` cookie named `token` (`secure: true` and `sameSite: 'none'` in production).
+   - The React frontend uses a shared Axios instance (`frontend/src/api/axios.js`) with `withCredentials: true`, so the browser automatically sends the session cookie to protected routes.
 
-### Architecture Overview
-```text
-React + Vite (Vercel)  ──(Axios + HttpOnly Cookies)──▶  Express API (Render)
-                                                            ├── MongoDB Atlas (Users, Blogs, Comments)
-                                                            ├── Cloudinary (Images & PDF Attachments)
-                                                            ├── Google OAuth 2.0 (Passport)
-                                                            └── Google Gemini AI (@google/genai)
-```
+2. **Blog Creation, Media & AI:**
+   - `AddBlog.jsx` lets authenticated users draft content manually in Tiptap or call `POST /api/ai/generate` to generate an HTML draft from Gemini AI.
+   - Submitting a post sends `multipart/form-data` to `POST /api/blogs` or `PUT /api/blogs/:id`. `uploadBlogFiles` (Multer) validates file formats and sizes in memory, `uploadIncomingBlogFiles` uploads assets to Cloudinary, and Mongoose saves the blog and media references in MongoDB.
 
-1. **Authentication Flow:**
-   - On email/password login or Google OAuth callback (`/api/auth/google/callback`), the backend signs a 7-day JWT and sets it as an `httpOnly` cookie named `token`.
-   - The frontend Axios client (`frontend/src/api/axios.js`) sends `withCredentials: true` on every request, so the browser automatically attaches the session cookie to protected endpoints (`protect` middleware).
-2. **Blog Publishing & Media Lifecycle:**
-   - Creating or updating a blog sends `multipart/form-data` from `AddBlog.jsx` to `POST /api/blogs` or `PUT /api/blogs/:id`.
-   - `uploadBlogFiles` (Multer) validates file types and sizes in memory, `uploadIncomingBlogFiles` uploads media to Cloudinary, and Mongoose stores the post metadata and public IDs in MongoDB.
-3. **Public Feed vs. Private Dashboard:**
-   - Public endpoints (`GET /api/blogs`) return only `published` posts and populate only `name` and `avatar` for authors and commenters.
-   - `GET /api/blogs/:id` increments `views` for published posts; if a post is a `draft`, `optionalProtect` verifies that the requester is the post's author before returning it for editing.
-   - `GET /api/blogs/dashboard/me` aggregates the logged-in user's published/draft posts, likes, saved posts, and received comments.
+3. **Public Feed & Private Access:**
+   - `GET /api/blogs` returns only `published` blogs and populates only public author fields (`name` and `avatar`).
+   - `GET /api/blogs/:id` increments `views` for published posts; if a post is a `draft`, `optionalProtect` verifies that the requester is the author before returning it.
+   - `GET /api/blogs/dashboard/me` aggregates the logged-in user's own blogs, likes, saved posts, and received comments.
 
----
+## Tech stack
 
-## Tech Stack
+### Frontend
+- **React 19** & **Vite**
+- **Tailwind CSS v4**
+- **React Router v7**
+- **Axios**
+- **Tiptap** (`@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extension-text-align`)
+- **DOMPurify**
+- **Lenis**, **React Toastify**, **React Icons**
 
-- **Frontend:** React 19, Vite, Tailwind CSS v4, React Router v7, Axios, Tiptap, DOMPurify, Lenis, React Toastify, React Icons
-- **Backend:** Node.js (ESM), Express 4, MongoDB & Mongoose, Passport (`passport-google-oauth20`), JWT, bcryptjs, Multer, Cloudinary SDK, Google GenAI SDK (`@google/genai`)
-- **Hosting:** Vercel (Frontend) + Render (Backend) + MongoDB Atlas (Database)
+### Backend
+- **Node.js** & **Express 4**
+- **MongoDB** & **Mongoose**
+- **JWT (`jsonwebtoken`)** & **bcryptjs**
+- **Passport.js** (`passport-google-oauth20`)
+- **Multer** & **Cloudinary**
+- **Google GenAI SDK (`@google/genai`)**
 
----
-
-## Project Structure
-
-```text
-BlogSphere/
-├── backend/
-│   ├── config/          # DB connection, Passport Google strategy, Multer, Gemini, Cloudinary
-│   ├── controllers/     # Auth, Blog CRUD, Interactions, AI generation
-│   ├── middleware/      # JWT protect & optionalProtect middleware
-│   ├── models/          # Mongoose schemas (User, Blog, Comment)
-│   ├── routes/          # /api/auth, /api/blogs, /api/ai
-│   ├── utils/           # Blog helpers, media lifecycle & Cloudinary upload helpers
-│   └── server.js        # Express app entry point & CORS/health setup
-└── frontend/
-    ├── src/
-    │   ├── api/         # Axios instance (VITE_API_URL + withCredentials)
-    │   ├── components/  # Navbar, Header, BlogCard, BlogList, RichTextEditor, etc.
-    │   ├── pages/       # Home, Blog, AddBlog, Dashboard, Profile, Login, Signup
-    │   └── utils/       # API helper functions & avatar helpers
-    └── vercel.json      # SPA rewrite rules for React Router on Vercel
-```
-
----
-
-## API Endpoints
-
-| Prefix | Method & Route | Auth | Description |
-| --- | --- | --- | --- |
-| Health | `GET /api/health` | Public | Service health check |
-| Auth | `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` | Public | Account registration, login, and cookie logout |
-| Auth | `GET /api/auth/google`, `GET /api/auth/google/callback` | Public | Google OAuth 2.0 flow |
-| Auth | `GET /api/auth/me`, `PUT /api/auth/profile`, `PUT /api/auth/password` | Protected | Current user session, profile update, password update |
-| Blogs | `GET /api/blogs` | Public | List published blogs (supports `category`, `q`, `sort=popular`) |
-| Blogs | `GET /api/blogs/:id` | Public / Optional | Get single published blog (or own draft), increments views |
-| Blogs | `GET /api/blogs/:id/attachments/:index` | Public | Stream or download (`?download=1`) PDF attachment |
-| Blogs | `POST /api/blogs`, `PUT /api/blogs/:id`, `DELETE /api/blogs/:id` | Protected | Create, update (owner), or delete (owner) a blog |
-| Interactions | `GET /api/blogs/dashboard/me` | Protected | Author stats, own posts, liked/saved posts, received comments |
-| Interactions | `POST /api/blogs/:id/like`, `POST /api/blogs/:id/save`, `POST /api/blogs/:id/comments` | Protected | Toggle like, toggle bookmark, or add a comment |
-| AI | `POST /api/ai/generate` | Protected | Generate HTML blog content from `topic` and `category` |
-
----
-
-## Local Setup
+## Installation and setup
 
 ### Prerequisites
 - Node.js 18+
-- MongoDB Atlas (or local MongoDB)
+- MongoDB Atlas (or local MongoDB instance)
 - Cloudinary account
 - Google Cloud OAuth 2.0 credentials
 - Google Gemini API key
 
-### 1. Backend Setup
+### 1. Clone the repository
+```bash
+git clone https://github.com/ankitrajsingh01/BlogSphere.git
+cd BlogSphere
+```
+
+### 2. Setup and run the backend
 ```bash
 cd backend
 npm install
+npm run dev
 ```
-Create `backend/.env`:
+
+### 3. Setup and run the frontend
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+## Project structure
+
+```text
+BlogSphere/
+├── backend/
+│   ├── config/          # MongoDB, Passport Google OAuth, Multer, Gemini, Cloudinary
+│   ├── controllers/     # authController, blogController, blogInteractionController, aiController
+│   ├── middleware/      # protect and optionalProtect JWT middleware
+│   ├── models/          # User, Blog, Comment schemas
+│   ├── routes/          # authRoutes, blogRoutes, aiRoutes
+│   ├── utils/           # blogHelpers, blogMedia, cloudinaryUpload
+│   ├── package.json
+│   └── server.js
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── api/         # Axios configuration (VITE_API_URL + withCredentials)
+│   │   ├── components/  # Navbar, Header, BlogCard, BlogList, RichTextEditor, etc.
+│   │   ├── pages/       # Home, Blog, AddBlog, Dashboard, Profile, Login, Signup
+│   │   ├── utils/       # API wrappers and avatar helpers
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── package.json
+│   ├── vercel.json      # SPA rewrites for React Router on Vercel
+│   └── vite.config.js
+└── README.md
+```
+
+## Environment variables
+
+Create a `.env` file in `backend/`:
+
 ```env
 PORT=5000
 NODE_ENV=development
@@ -135,35 +143,40 @@ API_KEY=your_cloudinary_api_key
 API_SECRET=your_cloudinary_api_secret
 GEMINI_API_KEY=your_gemini_api_key
 ```
-Run the backend:
-```bash
-npm run dev
-```
 
-### 2. Frontend Setup
-```bash
-cd frontend
-npm install
-```
-Create `frontend/.env`:
+Create a `.env` file in `frontend/`:
+
 ```env
 VITE_API_URL=http://localhost:5000
 ```
-Run the frontend:
-```bash
-npm run dev
-```
-
----
 
 ## Deployment
 
 - **Backend (Render):**
-  - Root Directory: `backend` | Build: `npm install` | Start: `npm start` | Health Check: `/api/health`
-  - Set `NODE_ENV=production`, `CLIENT_URL` (your Vercel URL without trailing `/`), and `GOOGLE_CALLBACK_URL` (`https://<render-url>/api/auth/google/callback`).
+  - **Root Directory:** `backend`
+  - **Build Command:** `npm install`
+  - **Start Command:** `npm start`
+  - **Health Check Path:** `/api/health`
+  - Set `NODE_ENV=production`, `CLIENT_URL` (your Vercel URL without a trailing slash), `GOOGLE_CALLBACK_URL` (`https://<your-render-url>/api/auth/google/callback`), and all secret keys in Render **Environment**.
 - **Frontend (Vercel):**
-  - Root Directory: `frontend` | Framework: `Vite` | Build: `npm run build` | Output: `dist`
-  - Set `VITE_API_URL` to your Render backend URL (without trailing `/`).
-  - `frontend/vercel.json` handles SPA route rewrites to `/index.html`.
+  - **Root Directory:** `frontend`
+  - **Framework Preset:** `Vite`
+  - **Build Command:** `npm run build`
+  - **Output Directory:** `dist`
+  - Set `VITE_API_URL` to your Render backend URL (without a trailing slash). `frontend/vercel.json` handles client-side route refreshes.
 - **Google Cloud Console:**
-  - Add your Vercel URL to **Authorized JavaScript origins** and `https://<render-url>/api/auth/google/callback` to **Authorized redirect URIs**.
+  - Add your Vercel URL under **Authorized JavaScript origins** and `https://<your-render-url>/api/auth/google/callback` under **Authorized redirect URIs**.
+
+## Contributing
+
+Contributions are welcome!
+
+1. Fork the repository.
+2. Create a feature branch (`git checkout -b feature/your-feature`).
+3. Commit your changes (`git commit -m "Add your feature"`).
+4. Push to the branch (`git push origin feature/your-feature`).
+5. Open a Pull Request.
+
+## License
+
+This project is open source and available under the [MIT License](https://opensource.org/licenses/MIT).
