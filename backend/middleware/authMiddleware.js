@@ -1,12 +1,16 @@
 import jwt from 'jsonwebtoken'
 
-const protect = (req, res, next) => {
+const extractToken = (req) => {
   const cookieToken = req.cookies?.token
   const authHeader = req.headers.authorization
   const bearerToken =
     authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null
 
-  const token = cookieToken || bearerToken
+  return cookieToken || bearerToken
+}
+
+const protect = (req, res, next) => {
+  const token = extractToken(req)
   if (!token) {
     return res.status(401).json({ message: 'Not authorized, session missing' })
   }
@@ -17,12 +21,24 @@ const protect = (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, secret)
-    req.user = decoded
+    req.user = jwt.verify(token, secret)
     next()
   } catch {
     return res.status(401).json({ message: 'Not authorized, invalid session' })
   }
+}
+
+export const optionalProtect = (req, _res, next) => {
+  const token = extractToken(req)
+  const secret = process.env.JWT_SECRET
+  if (token && secret) {
+    try {
+      req.user = jwt.verify(token, secret)
+    } catch {
+      req.user = undefined
+    }
+  }
+  next()
 }
 
 export default protect

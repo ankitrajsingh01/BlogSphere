@@ -69,5 +69,7 @@ export const findBlogByIdOrSendError = async (id, res) => {
   return blog
 }
 
+export const PUBLIC_AUTHOR_FIELDS = 'name avatar'
+
 export const canManageBlog = (blog, user) =>
   blog.author.toString() === user.id || user.role === 'admin'

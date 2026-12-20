@@ -7,6 +7,7 @@ import {
   getSignedAttachmentDownloadUrl,
 } from '../utils/cloudinaryUpload.js'
 import {
+  PUBLIC_AUTHOR_FIELDS,
   canManageBlog,
   findBlogByIdOrSendError,
   isValidObjectId,
@@ -20,16 +21,12 @@ import {
 
 export const getAllBlogs = async (req, res) => {
   try {
-    const { category, q, status, sort } = req.query
-    const filter = {}
+    const { category, q, sort } = req.query
+    const filter = { status: 'published' }
 
     if (category && category !== 'All') {
       const escaped = String(category).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       filter.category = new RegExp(`^${escaped}$`, 'i')
-    }
-
-    if (status && ['draft', 'published'].includes(status)) {
-      filter.status = status
     }
 
     if (q && q.trim()) {
@@ -39,7 +36,7 @@ export const getAllBlogs = async (req, res) => {
 
     const sortOption = sort === 'popular' ? { views: -1, createdAt: -1 } : { createdAt: -1 }
     const blogs = await Blog.find(filter)
-      .populate('author', 'name email avatar')
+      .populate('author', PUBLIC_AUTHOR_FIELDS)
       .sort(sortOption)
 
     return res.status(200).json(blogs)
@@ -54,16 +51,29 @@ export const getBlogById = async (req, res) => {
       return res.status(400).json({ message: 'Invalid blog ID' })
     }
 
-    const blog = await Blog.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { views: 1 } },
-      { new: true }
-    )
-      .populate('author', 'name email avatar')
+    const existingBlog = await Blog.findById(req.params.id).select('status author')
+    if (!existingBlog) {
+      return res.status(404).json({ message: 'Blog not found' })
+    }
+
+    if (
+      existingBlog.status !== 'published' &&
+      (!req.user || !canManageBlog(existingBlog, req.user))
+    ) {
+      return res.status(404).json({ message: 'Blog not found' })
+    }
+
+    const query =
+      existingBlog.status === 'published'
+        ? Blog.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } }, { new: true })
+        : Blog.findById(req.params.id)
+
+    const blog = await query
+      .populate('author', PUBLIC_AUTHOR_FIELDS)
       .populate({
         path: 'comments',
         options: { sort: { createdAt: -1 } },
-        populate: { path: 'author', select: 'name email avatar' },
+        populate: { path: 'author', select: PUBLIC_AUTHOR_FIELDS },
       })
 
     if (!blog) {
@@ -144,7 +154,7 @@ export const createBlog = async (req, res) => {
       status: status || 'draft',
     })
 
-    await blog.populate('author', 'name email avatar')
+    await blog.populate('author', PUBLIC_AUTHOR_FIELDS)
 
     return res.status(201).json(blog)
   } catch (error) {
@@ -192,7 +202,7 @@ export const updateBlog = async (req, res) => {
       await deleteManyFromCloudinary(assetsToDeleteAfterSave)
     }
 
-    await updatedBlog.populate('author', 'name email avatar')
+    await updatedBlog.populate('author', PUBLIC_AUTHOR_FIELDS)
 
     return res.status(200).json(updatedBlog)
   } catch (error) {

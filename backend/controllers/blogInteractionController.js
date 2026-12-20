@@ -1,7 +1,11 @@
 import Blog from '../models/Blog.js'
 import Comment from '../models/Comment.js'
 import User from '../models/User.js'
-import { findBlogByIdOrSendError, isValidObjectId } from '../utils/blogHelpers.js'
+import {
+  PUBLIC_AUTHOR_FIELDS,
+  findBlogByIdOrSendError,
+  isValidObjectId,
+} from '../utils/blogHelpers.js'
 
 export const getMyDashboard = async (req, res) => {
   try {
@@ -9,19 +13,19 @@ export const getMyDashboard = async (req, res) => {
 
     const [myBlogs, likedBlogs, currentUser] = await Promise.all([
       Blog.find({ author: userId })
-        .populate('author', 'name email avatar')
+        .populate('author', PUBLIC_AUTHOR_FIELDS)
         .populate({
           path: 'comments',
           options: { sort: { createdAt: -1 } },
-          populate: { path: 'author', select: 'name email avatar' },
+          populate: { path: 'author', select: PUBLIC_AUTHOR_FIELDS },
         })
         .sort({ createdAt: -1 }),
       Blog.find({ likes: userId })
-        .populate('author', 'name email avatar')
+        .populate('author', PUBLIC_AUTHOR_FIELDS)
         .sort({ createdAt: -1 }),
       User.findById(userId).populate({
         path: 'savedBlogs',
-        populate: { path: 'author', select: 'name email avatar' },
+        populate: { path: 'author', select: PUBLIC_AUTHOR_FIELDS },
       }),
     ])
 
@@ -47,7 +51,7 @@ export const getMyDashboard = async (req, res) => {
           createdAt: comment.createdAt,
           blogId: blog._id,
           blogTitle: blog.title,
-          commenter: comment.author || { name: 'BlogSphere User', email: '' },
+          commenter: comment.author || { name: 'BlogSphere User' },
         })
       }
     }
@@ -120,7 +124,7 @@ export const addBlogComment = async (req, res) => {
 
     blog.comments.push(comment._id)
     await blog.save()
-    await comment.populate('author', 'name email avatar')
+    await comment.populate('author', PUBLIC_AUTHOR_FIELDS)
 
     return res.status(201).json({
       comment,
