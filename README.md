@@ -17,7 +17,7 @@ BlogSphere is a full-stack blogging platform built with **React**, **Node.js**, 
 
 ## Live demo
 
-- **Frontend (Vercel):** Replace with your live Vercel URL (e.g. `https://your-blogsphere-app.vercel.app/`)
+- **Frontend (Vercel):** https://blog-sphere-ankit-01.vercel.app/
 - **Backend API Health Check (Render):** https://blogsphere-backend-0izu.onrender.com/api/health
 
 ## Features
