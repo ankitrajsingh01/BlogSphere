@@ -83,48 +83,73 @@ export const toggleSaveBlogPost = (id) =>
 export const generateBlogWithAI = ({ topic, category }) =>
   handleRequest(axiosInstance.post('/api/ai/generate', { topic, category }))
 
-const waitWithSignal = (ms, signal) =>
-  new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'))
-      return
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    function onAbort() {
-      clearTimeout(timer)
-      reject(new DOMException('Aborted', 'AbortError'))
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const raceWithAbort = (promise, signal) => {
+  if (!signal) return promise
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'))
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
   })
+}
+
+let activeWarmupPromise = null
+let lastAwakeAt = 0
+const WARM_CACHE_MS = 60 * 1000
 
 /**
- * Ping `/api/health` with retries to wake sleeping backend instances (e.g., Render free tier)
- * before triggering full-page redirects such as Google OAuth.
+ * Ping `/api/health` until the backend is awake (Render free tier cold starts can take ~50-90s).
+ * Deduplicates concurrent wake-up calls and caches recent health checks briefly.
  */
-export const wakeUpServer = async ({ maxAttempts = 4, retryDelayMs = 2500, signal } = {}) => {
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      const response = await axiosInstance.get('/api/health', {
-        timeout: 20000,
-        signal,
-      })
-      return response.data
-    } catch (error) {
-      if (signal?.aborted || error?.code === 'ERR_CANCELED' || error?.name === 'AbortError') {
-        throw error
-      }
-      if (attempt === maxAttempts) {
-        const message =
-          error?.response?.data?.message ||
-          'Server is waking up or temporarily unavailable. Please try again in a moment.'
-        throw new Error(message)
-      }
-      await waitWithSignal(retryDelayMs, signal)
-    }
+export const wakeUpServer = async ({
+  maxWaitMs = 95000,
+  requestTimeoutMs = 30000,
+  retryDelayMs = 2500,
+  signal,
+} = {}) => {
+  if (Date.now() - lastAwakeAt < WARM_CACHE_MS) {
+    return { status: 'ok', cached: true }
   }
+
+  if (!activeWarmupPromise) {
+    activeWarmupPromise = (async () => {
+      const deadline = Date.now() + maxWaitMs
+      while (true) {
+        try {
+          const response = await axiosInstance.get('/api/health', {
+            timeout: requestTimeoutMs,
+          })
+          lastAwakeAt = Date.now()
+          return response.data
+        } catch (error) {
+          if (Date.now() >= deadline) {
+            const message =
+              error?.response?.data?.message ||
+              'Server is taking longer than expected to wake up. Please try again in a moment.'
+            throw new Error(message)
+          }
+          await wait(retryDelayMs)
+        }
+      }
+    })().finally(() => {
+      activeWarmupPromise = null
+    })
+  }
+
+  return raceWithAbort(activeWarmupPromise, signal)
 }
 
 export const saveAuthSession = ({ user }) => {
