@@ -83,6 +83,50 @@ export const toggleSaveBlogPost = (id) =>
 export const generateBlogWithAI = ({ topic, category }) =>
   handleRequest(axiosInstance.post('/api/ai/generate', { topic, category }))
 
+const waitWithSignal = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    function onAbort() {
+      clearTimeout(timer)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+
+/**
+ * Ping `/api/health` with retries to wake sleeping backend instances (e.g., Render free tier)
+ * before triggering full-page redirects such as Google OAuth.
+ */
+export const wakeUpServer = async ({ maxAttempts = 4, retryDelayMs = 2500, signal } = {}) => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await axiosInstance.get('/api/health', {
+        timeout: 20000,
+        signal,
+      })
+      return response.data
+    } catch (error) {
+      if (signal?.aborted || error?.code === 'ERR_CANCELED' || error?.name === 'AbortError') {
+        throw error
+      }
+      if (attempt === maxAttempts) {
+        const message =
+          error?.response?.data?.message ||
+          'Server is waking up or temporarily unavailable. Please try again in a moment.'
+        throw new Error(message)
+      }
+      await waitWithSignal(retryDelayMs, signal)
+    }
+  }
+}
+
 export const saveAuthSession = ({ user }) => {
   if (user) {
     localStorage.setItem('user', JSON.stringify(user))
