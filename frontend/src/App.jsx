@@ -11,15 +11,10 @@ import Signup from './pages/Signup'
 import Profile from './pages/Profile'
 import AddBlog from './pages/AddBlog'
 import Dashboard from './pages/Dashboard'
-import { wakeUpServer } from './utils/api'
 
 const App = () => {
   const { pathname, hash } = useLocation()
   const lenisRef = useRef(null)
-
-  useEffect(() => {
-    wakeUpServer().catch(() => {})
-  }, [])
 
   useEffect(() => {
     const lenis = new Lenis({
