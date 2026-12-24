@@ -83,6 +83,77 @@ export const toggleSaveBlogPost = (id) =>
 export const generateBlogWithAI = ({ topic, category }) =>
   handleRequest(axiosInstance.post('/api/ai/generate', { topic, category }))
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const raceWithAbort = (promise, signal) => {
+  if (!signal) return promise
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'))
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
+let activeWarmupPromise = null
+let lastAwakeAt = 0
+const WARM_CACHE_MS = 60 * 1000
+
+export const checkBackendHealth = async ({ timeout = 30000, signal } = {}) => {
+  const response = await axiosInstance.get('/api/health', { timeout, signal })
+  lastAwakeAt = Date.now()
+  return response.data
+}
+
+/**
+ * Ping `/api/health` until the backend is awake (Render free tier cold starts can take ~50-90s).
+ * Deduplicates concurrent wake-up calls and caches recent health checks briefly.
+ */
+export const wakeUpServer = async ({
+  maxWaitMs = 95000,
+  requestTimeoutMs = 30000,
+  retryDelayMs = 2500,
+  signal,
+} = {}) => {
+  if (Date.now() - lastAwakeAt < WARM_CACHE_MS) {
+    return { status: 'ok', cached: true }
+  }
+
+  if (!activeWarmupPromise) {
+    activeWarmupPromise = (async () => {
+      const deadline = Date.now() + maxWaitMs
+      while (true) {
+        try {
+          return await checkBackendHealth({ timeout: requestTimeoutMs })
+        } catch (error) {
+          if (Date.now() >= deadline) {
+            const message =
+              error?.response?.data?.message ||
+              'Server is taking longer than expected to wake up. Please try again in a moment.'
+            throw new Error(message)
+          }
+          await wait(retryDelayMs)
+        }
+      }
+    })().finally(() => {
+      activeWarmupPromise = null
+    })
+  }
+
+  return raceWithAbort(activeWarmupPromise, signal)
+}
+
 export const saveAuthSession = ({ user }) => {
   if (user) {
     localStorage.setItem('user', JSON.stringify(user))
