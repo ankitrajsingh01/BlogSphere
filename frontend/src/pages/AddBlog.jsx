@@ -4,7 +4,7 @@ import { toast } from 'react-toastify'
 import Navbar from '../components/Navbar'
 import BackButton from '../components/BackButton'
 import CustomSelect from '../components/CustomSelect'
-import Loader from '../components/loader'
+import Loader, { Spinner } from '../components/loader'
 import RichTextEditor from '../components/RichTextEditor'
 import { BLOG_CATEGORIES } from '../assets/assets'
 import { createBlogPost, fetchBlogById, fetchBlogs, generateBlogWithAI, getStoredUser, updateBlogPost } from '../utils/api'
@@ -653,7 +653,7 @@ const AddBlog = () => {
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#5B3DF5] bg-indigo-50 border border-indigo-200 rounded-full hover:bg-indigo-100 transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {isGeneratingAI ? (
-                    <span className="w-3.5 h-3.5 rounded-full border-2 border-indigo-300 border-t-[#5B3DF5] animate-spin" />
+                    <Spinner className="size-3.5 text-[#5B3DF5]" aria-hidden="true" />
                   ) : (
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
@@ -677,7 +677,7 @@ const AddBlog = () => {
                 className="inline-flex items-center gap-2 px-7 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-[#5B3DF5] via-[#5338F0] to-[#4F46E5] rounded-full shadow-md shadow-indigo-500/25 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer disabled:opacity-65"
               >
                 {isSubmitting && (
-                  <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                  <Spinner className="text-white" aria-hidden="true" />
                 )}
                 <span>
                   {isSubmitting

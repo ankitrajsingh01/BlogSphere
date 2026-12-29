@@ -3,6 +3,7 @@ import { FcGoogle } from 'react-icons/fc'
 import { toast } from 'react-toastify'
 import { API_BASE_URL } from '../api/axios'
 import { wakeUpServer } from '../utils/api'
+import { Spinner } from './loader'
 
 const GoogleLogin = ({ disabled = false }) => {
   const [isConnecting, setIsConnecting] = useState(false)
@@ -62,10 +63,7 @@ const GoogleLogin = ({ disabled = false }) => {
       >
         {isConnecting ? (
           <>
-            <span
-              className="w-4 h-4 rounded-full border-2 border-slate-300 border-t-[#5B3DF5] animate-spin shrink-0"
-              aria-hidden="true"
-            />
+            <Spinner className="text-[#5B3DF5] shrink-0" aria-hidden="true" />
             <span>
               {isSlowWakeup ? 'Waking up server (~1 min)...' : 'Connecting to server...'}
             </span>
