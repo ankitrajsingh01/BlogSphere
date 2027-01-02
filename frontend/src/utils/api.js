@@ -135,14 +135,18 @@ export const checkBackendHealth = async ({ timeout = 30000, signal } = {}) => {
   return response.data
 }
 
+const isLocalBackend = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(
+  axiosInstance.defaults.baseURL || ''
+)
+
 /**
  * Ping `/api/health` until the backend is awake (Render free tier cold starts can take ~50-90s).
  * Deduplicates concurrent wake-up calls and caches recent health checks briefly.
  */
 export const wakeUpServer = async ({
-  maxWaitMs = 95000,
-  requestTimeoutMs = 30000,
-  retryDelayMs = 2500,
+  maxWaitMs = isLocalBackend ? 5000 : 120000,
+  requestTimeoutMs = isLocalBackend ? 3000 : 15000,
+  retryDelayMs = isLocalBackend ? 1000 : 2500,
   signal,
 } = {}) => {
   if (Date.now() - lastAwakeAt < WARM_CACHE_MS) {
@@ -157,9 +161,10 @@ export const wakeUpServer = async ({
           return await checkBackendHealth({ timeout: requestTimeoutMs })
         } catch (error) {
           if (Date.now() >= deadline) {
-            const message =
-              error?.response?.data?.message ||
-              'Server is taking longer than expected to wake up. Please try again in a moment.'
+            const message = isLocalBackend
+              ? 'Local backend server is not responding. Make sure the backend is running on port 5000.'
+              : error?.response?.data?.message ||
+                'Server is taking longer than expected to wake up. Please try again in a moment.'
             throw new Error(message)
           }
           await wait(retryDelayMs)

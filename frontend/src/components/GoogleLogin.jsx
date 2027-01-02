@@ -12,7 +12,16 @@ const GoogleLogin = ({ disabled = false }) => {
   const abortControllerRef = useRef(null)
 
   useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted) {
+        abortControllerRef.current?.abort()
+        setIsConnecting(false)
+        setIsSlowWakeup(false)
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
     return () => {
+      window.removeEventListener('pageshow', handlePageShow)
       abortControllerRef.current?.abort()
     }
   }, [])
