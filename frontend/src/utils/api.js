@@ -74,8 +74,27 @@ export const fetchMyDashboard = () =>
 export const toggleLikeBlogPost = (id) =>
   handleRequest(axiosInstance.post(`/api/blogs/${id}/like`))
 
-export const addBlogComment = (id, text) =>
-  handleRequest(axiosInstance.post(`/api/blogs/${id}/comments`, { text }))
+export const fetchBlogComments = (id, sort = 'newest') =>
+  handleRequest(axiosInstance.get(`/api/blogs/${id}/comments`, { params: { sort } }))
+
+export const addBlogComment = (id, text, parentCommentId = null) =>
+  handleRequest(
+    axiosInstance.post(
+      `/api/blogs/${id}/comments`,
+      parentCommentId ? { text, parentCommentId } : { text }
+    )
+  )
+
+export const updateBlogComment = (blogId, commentId, text) =>
+  handleRequest(
+    axiosInstance.patch(`/api/blogs/${blogId}/comments/${commentId}`, { text })
+  )
+
+export const deleteBlogComment = (blogId, commentId) =>
+  handleRequest(axiosInstance.delete(`/api/blogs/${blogId}/comments/${commentId}`))
+
+export const toggleLikeComment = (blogId, commentId) =>
+  handleRequest(axiosInstance.post(`/api/blogs/${blogId}/comments/${commentId}/like`))
 
 export const toggleSaveBlogPost = (id) =>
   handleRequest(axiosInstance.post(`/api/blogs/${id}/save`))

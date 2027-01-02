@@ -123,8 +123,8 @@ const BlogShare = ({ title = '', summary = '', url, variant = 'card' }) => {
   ]
 
   return (
-    <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
-      <div className="flex items-center justify-between gap-2">
+    <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
         <h2 className="text-base font-bold text-slate-900">Share this post</h2>
         {copied && (
           <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">
@@ -133,7 +133,7 @@ const BlogShare = ({ title = '', summary = '', url, variant = 'card' }) => {
         )}
       </div>
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={handleCopyLink}

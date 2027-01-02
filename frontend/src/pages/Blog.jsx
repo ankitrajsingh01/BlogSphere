@@ -15,7 +15,6 @@ import { API_BASE_URL } from '../api/axios'
 import { formatRelativeDate, calculateReadTime } from '../utils/date'
 import { getUserAvatarColor } from '../utils/avatarColor'
 import {
-  addBlogComment,
   deleteBlogPost,
   fetchBlogById,
   fetchBlogs,
@@ -42,8 +41,6 @@ const Blog = () => {
   const [likedIds, setLikedIds] = useState([])
   const [failedImageId, setFailedImageId] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
-  const [commentText, setCommentText] = useState('')
-  const [isPostingComment, setIsPostingComment] = useState(false)
   const [savedBlogIds, setSavedBlogIds] = useState([])
   const navigate = useNavigate()
   const location = useLocation()
@@ -153,33 +150,14 @@ const Blog = () => {
     }
   }
 
-  const handleCommentSubmit = async (e) => {
-    e.preventDefault()
-    if (!selectedBlog?._id) return
-    if (!currentUser) {
-      toast.error('Please login to post a comment.')
-      return
-    }
-    if (!commentText.trim()) {
-      toast.error('Please write a comment before posting.')
-      return
-    }
-
-    try {
-      setIsPostingComment(true)
-      const res = await addBlogComment(selectedBlog._id, commentText.trim())
-      setCommentText('')
-      setRemoteBlog((prev) =>
-        prev
-          ? { ...prev, comments: [res.comment, ...(prev.comments || [])] }
-          : prev
-      )
-      toast.success('Comment posted!')
-    } catch (err) {
-      toast.error(err.message || 'Failed to post comment.')
-    } finally {
-      setIsPostingComment(false)
-    }
+  const handleCommentsChange = (updater) => {
+    setRemoteBlog((prev) => {
+      if (!prev) return prev
+      const currentComments = Array.isArray(prev.comments) ? prev.comments : []
+      const nextComments =
+        typeof updater === 'function' ? updater(currentComments) : updater
+      return { ...prev, comments: nextComments }
+    })
   }
 
   const handleDeleteBlog = async () => {
@@ -251,8 +229,11 @@ const Blog = () => {
     const isOwner = Boolean(currentUser?.id && authorId && currentUser.id === authorId)
     const commentsList = Array.isArray(selectedBlog.comments) ? selectedBlog.comments : []
     const commentsCount = Array.isArray(selectedBlog.comments)
-      ? selectedBlog.comments.length
-      : Number(selectedBlog.comments) || 0
+      ? selectedBlog.comments.reduce(
+          (sum, item) => sum + 1 + (Array.isArray(item.replies) ? item.replies.length : 0),
+          0
+        )
+      : Number(selectedBlog.commentsCount ?? selectedBlog.comments) || 0
     const formattedDate = selectedBlog.createdAt
       ? new Date(selectedBlog.createdAt).toLocaleDateString('en-US', {
           month: 'short',
@@ -271,8 +252,8 @@ const Blog = () => {
       <div className="min-h-screen bg-[#F8F8FC] text-slate-900">
         <Navbar />
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10 animate-fade-up">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9 animate-fade-up">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <BackButton to={backToExplore} label="Back to Explore" />
 
             {isOwner && (
@@ -295,11 +276,11 @@ const Blog = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-            {/* Left Main Article Column */}
-            <article className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-8">
+          <div className="space-y-6">
+            {/* Full-width Main Article */}
+            <article className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-8 lg:p-10">
               {/* Cover Image with Author Overlay on top */}
-              <div className="relative rounded-2xl overflow-hidden bg-slate-100 h-60 sm:h-96 shadow-xs">
+              <div className="relative rounded-2xl overflow-hidden bg-slate-100 h-56 sm:h-80 lg:h-[380px] shadow-xs">
                 {!imgFailed ? (
                   <img
                     src={selectedBlog.image}
@@ -562,26 +543,22 @@ const Blog = () => {
                   </ul>
                 </section>
               )}
-            </article>
+              </article>
 
-            {/* Right Sidebar: Share + Comments */}
-            <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
-              <BlogShare
-                variant="card"
-                title={selectedBlog.title}
-                summary={selectedBlog.summary}
-              />
+            <BlogShare
+              variant="card"
+              title={selectedBlog.title}
+              summary={selectedBlog.summary}
+            />
 
-              <BlogComments
-                comments={commentsList}
-                commentText={commentText}
-                onCommentTextChange={setCommentText}
-                onSubmit={handleCommentSubmit}
-                isPosting={isPostingComment}
-                currentUser={currentUser}
-                isMongoBlog={isMongoBlog}
-              />
-            </aside>
+            <BlogComments
+              blogId={selectedBlog._id}
+              blogAuthorId={authorId}
+              comments={commentsList}
+              onCommentsChange={handleCommentsChange}
+              currentUser={currentUser}
+              isMongoBlog={isMongoBlog}
+            />
           </div>
 
           {/* More Blogs */}

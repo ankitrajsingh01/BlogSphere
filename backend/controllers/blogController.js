@@ -18,6 +18,7 @@ import {
   collectBlogAssets,
   uploadIncomingBlogFiles,
 } from '../utils/blogMedia.js'
+import { fetchStructuredComments } from './commentController.js'
 
 export const getAllBlogs = async (req, res) => {
   try {
@@ -68,19 +69,20 @@ export const getBlogById = async (req, res) => {
         ? Blog.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } }, { new: true })
         : Blog.findById(req.params.id)
 
-    const blog = await query
-      .populate('author', PUBLIC_AUTHOR_FIELDS)
-      .populate({
-        path: 'comments',
-        options: { sort: { createdAt: -1 } },
-        populate: { path: 'author', select: PUBLIC_AUTHOR_FIELDS },
-      })
+    const [blog, commentData] = await Promise.all([
+      query.populate('author', PUBLIC_AUTHOR_FIELDS),
+      fetchStructuredComments(req.params.id),
+    ])
 
     if (!blog) {
       return res.status(404).json({ message: 'Blog not found' })
     }
 
-    return res.status(200).json(blog)
+    const blogObj = blog.toObject()
+    blogObj.comments = commentData.comments
+    blogObj.commentsCount = commentData.totalCount
+
+    return res.status(200).json(blogObj)
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Failed to fetch blog' })
   }

@@ -1,10 +1,8 @@
 import Blog from '../models/Blog.js'
-import Comment from '../models/Comment.js'
 import User from '../models/User.js'
 import {
   PUBLIC_AUTHOR_FIELDS,
   findBlogByIdOrSendError,
-  isValidObjectId,
 } from '../utils/blogHelpers.js'
 
 export const getMyDashboard = async (req, res) => {
@@ -97,41 +95,6 @@ export const toggleBlogLike = async (req, res) => {
     })
   } catch (error) {
     return res.status(500).json({ message: error.message || 'Failed to toggle like' })
-  }
-}
-
-export const addBlogComment = async (req, res) => {
-  try {
-    if (!isValidObjectId(req.params.id)) {
-      return res.status(400).json({ message: 'Invalid blog ID' })
-    }
-
-    const text = String(req.body?.text || '').trim()
-    if (!text) {
-      return res.status(400).json({ message: 'Comment text is required' })
-    }
-
-    const blog = await Blog.findById(req.params.id)
-    if (!blog) {
-      return res.status(404).json({ message: 'Blog not found' })
-    }
-
-    const comment = await Comment.create({
-      blog: blog._id,
-      author: req.user.id,
-      text,
-    })
-
-    blog.comments.push(comment._id)
-    await blog.save()
-    await comment.populate('author', PUBLIC_AUTHOR_FIELDS)
-
-    return res.status(201).json({
-      comment,
-      commentsCount: blog.comments.length,
-    })
-  } catch (error) {
-    return res.status(500).json({ message: error.message || 'Failed to add comment' })
   }
 }
 
